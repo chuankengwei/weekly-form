@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>每週工作回報</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f4f6;color:#1f2937;font:16px/1.5 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 110px}
+h1{font-size:24px;margin:0}
+.sub{color:#5b6472;margin:2px 0 20px}
+section{background:#fff;border:1px solid #dfe3e8;border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 10px}
+h2 small{font-weight:400;font-size:14px;color:#5b6472;margin-left:6px}
+select,input[type=text]{width:100%;height:42px;padding:0 10px;font:inherit;color:inherit;background:#fff;border:1px solid #aeb6c1;border-radius:7px}
+select:focus,input:focus,button:focus-visible{outline:3px solid #a9c7f7;border-color:#2563c9}
+.item{padding:10px 0;border-top:1px solid #edf0f3}
+.item:first-child{border-top:0;padding-top:0}
+.line{display:grid;grid-template-columns:170px 1fr 42px;gap:8px}
+.other{margin-top:8px;max-width:340px}
+button{font:inherit;cursor:pointer;border-radius:7px}
+.del{height:42px;border:1px solid transparent;background:none;color:#5b6472;font-size:20px}
+.del:hover{background:#fdecec;color:#b42318}
+.who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.who button{min-height:34px;padding:2px 12px;border:1px solid #c5ccd5;background:#fff;color:#374151;font-size:15px}
+.who button.on{background:#2563c9;border-color:#2563c9;color:#fff}
+.who .toggle{border-style:dashed;color:#2457a6}
+.add{width:100%;height:42px;margin-top:6px;border:1px dashed #9db4d6;background:#f6f9fe;color:#2457a6}
+.bad{border-color:#c62828!important;background:#fff6f6!important}
+footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #dfe3e8}
+footer div{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:flex-end}
+#msg{flex:1;color:#b42318;font-size:15px}
+#send{height:46px;padding:0 32px;border:0;background:#2563c9;color:#fff;font-weight:700}
+#send:disabled{opacity:.55;cursor:default}
+#gate{max-width:420px}#gate .sub{margin:12px 0 0;font-size:15px}
+#gmsg{color:#b42318;margin:8px 0}
+#enter{height:42px;padding:0 24px;border:0;background:#2563c9;color:#fff}
+#ask{position:fixed;inset:0;z-index:2;background:rgba(20,28,40,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+#ask>div{background:#fff;border-radius:10px;padding:20px;max-width:440px;width:100%}
+#ask p{margin:0 0 10px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:16px}
+.btns button{height:44px;padding:0 18px;border:1px solid #aeb6c1;background:#fff}
+#yes{background:#b42318;border-color:#b42318;color:#fff}
+#done{text-align:center;padding:60px 16px}
+#done button{height:42px;padding:0 20px;border:1px solid #aeb6c1;background:#fff}
+[hidden]{display:none!important}
+@media(max-width:560px){.line{grid-template-columns:1fr 42px}.line select{grid-column:1/3}}</style>
+</head>
+<body>
+<main>
+  <h1>每週工作回報</h1>
+  <p class="sub" id="period">讀取中…</p>
+  <form id="gate" hidden><section><h2><label for="code">通關密碼</label></h2><input type="text" id="code" autocomplete="off"><p id="gmsg" role="alert"></p><button id="enter">進入</button><p class="sub">密碼請問主管，這台裝置只要輸入一次。</p></section></form>
+  <div id="form" hidden>
+    <section><h2><label for="name">姓名</label></h2><select id="name"></select></section>
+    <div id="kinds"></div>
+  </div>
+  <div id="done" hidden><h2>✅ 已送出，謝謝！</h2><p>想補充或修改，可以回去改完再送一次，系統以最後一次為準。</p><button id="back">回去修改</button></div>
+</main>
+<div id="ask" hidden><div role="alertdialog" aria-labelledby="askt"><h2 id="askt"></h2><p id="askp"></p><p id="askl"></p><div class="btns"><button id="no">先不要送出</button><button id="yes">取代舊的</button></div></div></div>
+<footer id="bar" hidden><div><span id="msg" role="alert"></span><button id="send">送出</button></div></footer>
+<script>
+(function(){
+var API='https://script.google.com/macros/s/AKfycbzIMlzQVSMn_USVm6ndg_LG-MsC_OsWmsmQ7D-CVfB8UjPFPtdN67LyHSLp0Yd_4tYz/exec';
+var KINDS=[['已完成','必填'],['進行中','沒有就留空'],['下週預計','必填']],KEY='weekly-report',D,S,CODE='';
+function $(i){return document.getElementById(i)}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+// 不帶任何 Google 登入資訊，所以登入幾個帳號都不影響
+function api(action,body,ok,no){
+  body.action=action;
+  fetch(API,{method:'POST',credentials:'omit',body:JSON.stringify(body)})
+    .then(function(r){return r.text()})
+    .then(function(t){var j;try{j=JSON.parse(t)}catch(e){throw new Error('伺服器沒有正常回應，請稍後再試')}
+      if(!j.ok)throw new Error(j.error);return j.data})
+    .then(ok,function(e){no(e instanceof TypeError?'連不上網路，請檢查網路後再試一次':String(e.message||e))});
+}
+function blank(p){return{project:p||'',other:false,text:'',who:[]}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+function save(){$('msg').textContent='';try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function opened(d){
+  if(d.locked){$('period').textContent='請先輸入公司的通關密碼';$('gmsg').textContent=CODE?'密碼不對，請再試一次':'';$('gate').hidden=false;$('enter').disabled=false;$('code').focus();return}
+  try{localStorage.setItem(KEY+'-code',CODE)}catch(e){}
+  $('gate').hidden=true;start(d);
+}
+function ask(){api('load',{code:CODE},opened,function(m){$('enter').disabled=false;$('gate').hidden=false;$('period').textContent='讀取失敗';$('gmsg').textContent=m})}
+$('gate').onsubmit=function(e){e.preventDefault();CODE=$('code').value.trim();if(!CODE)return;$('enter').disabled=true;$('gmsg').textContent='';ask()};
+function start(d){
+  D=d;var old=load();
+  S={week:d.week,name:'',items:{}};
+  if(old&&d.names.indexOf(old.name)>=0)S.name=old.name;
+  KINDS.forEach(function(k){var a=old&&old.week===d.week&&old.items&&old.items[k[0]];S.items[k[0]]=a&&a.length?a:[blank()]});
+  $('period').textContent='週期：'+d.period;
+  var n=$('name');n.appendChild(new Option('請選擇你的名字',''));
+  d.names.forEach(function(x){n.appendChild(new Option(x,x))});
+  n.value=S.name;
+  n.onchange=function(){S.name=n.value;n.classList.remove('bad');save();draw()};
+  $('form').hidden=$('bar').hidden=false;draw();
+}
+function draw(){
+  var box=$('kinds');box.textContent='';
+  KINDS.forEach(function(k){
+    var sec=el('section'),h=el('h2','',k[0]);h.appendChild(el('small','',k[1]));sec.appendChild(h);
+    var list=el('div');sec.appendChild(list);
+    S.items[k[0]].forEach(function(it,i){list.appendChild(row(k[0],it,i))});
+    var add=el('button','add','＋ 新增一項');add.type='button';add.onclick=function(){addRow(k[0])};
+    sec.appendChild(add);sec.dataset.kind=k[0];box.appendChild(sec);
+  });
+}
+function addRow(kind,after){
+  var a=S.items[kind],i=after==null?a.length:after+1,prev=a[i-1],b=blank(prev&&prev.project);
+  if(prev)b.other=prev.other;
+  a.splice(i,0,b);save();draw();
+  document.querySelector('[data-kind="'+kind+'"]').querySelectorAll('.text')[i].focus();
+}
+function row(kind,it,i){
+  var r=el('div','item'),l=el('div','line'),p=el('select','proj'),t=el('input','text'),x=el('button','del','×');
+  p.setAttribute('aria-label','專案');p.appendChild(new Option('選擇專案',''));
+  D.projects.forEach(function(n){p.appendChild(new Option(n,n))});
+  p.appendChild(new Option('其他（自己輸入）','*other'));
+  if(it.project&&D.projects.indexOf(it.project)<0)it.other=true;
+  p.value=it.other?'*other':it.project;
+  t.type='text';t.maxLength=500;t.value=it.text;t.placeholder='一項寫一件事';t.setAttribute('aria-label','項目');
+  t.oninput=function(){it.text=t.value;t.classList.remove('bad');save()};
+  t.onkeydown=function(e){if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&t.value.trim()){e.preventDefault();addRow(kind,i)}};
+  x.type='button';x.title='刪除這一項';x.setAttribute('aria-label','刪除這一項');
+  x.onclick=function(){S.items[kind].splice(i,1);if(!S.items[kind].length)S.items[kind].push(blank());save();draw()};
+  l.appendChild(p);l.appendChild(t);l.appendChild(x);r.appendChild(l);
+  var o=el('input','other');o.type='text';o.maxLength=60;o.placeholder='輸入專案或工作類別';o.setAttribute('aria-label','其他專案名稱');
+  o.value=it.other?it.project:'';o.hidden=!it.other;
+  o.oninput=function(){it.project=o.value;o.classList.remove('bad');save()};
+  p.onchange=function(){it.other=p.value==='*other';it.project=it.other?'':p.value;o.value='';o.hidden=!it.other;p.classList.remove('bad');save();if(it.other)o.focus()};
+  r.appendChild(o);
+  var w=el('div','who'),open=false;r.appendChild(w);
+  function people(){
+    w.textContent='';it.who=it.who.filter(function(n){return n!==S.name&&D.names.indexOf(n)>=0});
+    var g=el('button','toggle',open?'選好了':(it.who.length?'協作人員：'+it.who.join('、'):'＋ 協作人員'));
+    g.type='button';g.setAttribute('aria-expanded',open);g.onclick=function(){open=!open;people()};
+    if(open)D.names.forEach(function(n){
+      if(n===S.name)return;
+      var on=it.who.indexOf(n)>=0,b=el('button',on?'on':'',n);b.type='button';b.setAttribute('aria-pressed',on);
+      b.onclick=function(){if(on)it.who.splice(it.who.indexOf(n),1);else it.who.push(n);save();people()};w.appendChild(b)});
+    w.appendChild(g);
+  }
+  people();return r;
+}
+function check(){
+  var msg='',first;
+  function bad(e,m){e.classList.add('bad');if(!first){first=e;msg=m}}
+  if(!S.name)bad($('name'),'請先選你的名字');
+  KINDS.forEach(function(k){
+    var sec=document.querySelector('[data-kind="'+k[0]+'"]'),rows=sec.querySelectorAll('.item'),n=0;
+    S.items[k[0]].forEach(function(it,i){
+      var P=it.project.trim(),T=it.text.trim();
+      if(T&&P){n++;return}
+      if(T)bad(rows[i].querySelector(it.other?'.other':'.proj'),'「'+k[0]+'」有一項還沒選專案');
+      else if(it.other&&P)bad(rows[i].querySelector('.text'),'「'+k[0]+'」有一項還沒寫內容');
+    });
+    if(!n&&k[1]==='必填')bad(rows[0].querySelector('.text'),'「'+k[0]+'」至少要填一項');
+  });
+  if(first)first.focus();
+  return msg;
+}
+$('send').onclick=function(){post(false)};
+function post(replace){
+  var m=check();$('msg').textContent=m;if(m)return;
+  var out={code:CODE,replace:replace,name:S.name,items:{}};
+  KINDS.forEach(function(k){out.items[k[0]]=S.items[k[0]].filter(function(it){return it.text.trim()}).map(function(it){return{project:it.project,text:it.text,with:it.who}})});
+  var b=$('send');b.disabled=true;b.textContent='送出中…';
+  function reset(){b.disabled=false;b.textContent='送出'}
+  api('submit',out,function(r){reset();if(r&&r.exists){askReplace(r);return}$('form').hidden=$('bar').hidden=true;$('done').hidden=false;scrollTo(0,0)},function(m){reset();$('msg').textContent='沒有送出：'+m});
+}
+function askReplace(r){
+  var n=0;KINDS.forEach(function(k){S.items[k[0]].forEach(function(it){if(it.text.trim())n++})});
+  $('askt').textContent='你已經交過 '+r.period+' 的回報';
+  $('askp').textContent='上次在 '+r.time+' 送出，共 '+r.count+' 項；這次共 '+n+' 項。繼續的話，舊的會整份被這次的內容取代。';
+  $('askl').textContent=r.late?'如果你要填的是新的一週，請週三以後再送出。':'如果只是要補一項，請確認之前填過的也都在畫面上。';
+  $('ask').hidden=false;$('no').focus();
+}
+$('no').onclick=function(){$('ask').hidden=true;$('msg').textContent='還沒送出，舊的回報沒有變動。'};
+$('yes').onclick=function(){$('ask').hidden=true;post(true)};
+$('back').onclick=function(){$('done').hidden=true;$('form').hidden=$('bar').hidden=false};
+try{CODE=localStorage.getItem(KEY+'-code')||''}catch(e){}
+ask();
+})();
+</script>
+</body>
+</html>
