@@ -34,6 +34,10 @@ footer div{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;gap:12px
 #msg{flex:1;color:#b42318;font-size:15px}
 #send{height:46px;padding:0 32px;border:0;background:#2563c9;color:#fff;font-weight:700}
 #send:disabled{opacity:.55;cursor:default}
+h2+.desc{margin-top:-6px}
+.desc{color:#c62828;font-size:14px;margin:0}
+.list{margin-top:12px}
+.tag{font-size:13px;color:#4b5563;background:#edf0f3;border-radius:5px;padding:2px 8px}
 #gate{max-width:420px}#gate .sub{margin:12px 0 0;font-size:15px}
 #gmsg{color:#b42318;margin:8px 0}
 #enter{height:42px;padding:0 24px;border:0;background:#2563c9;color:#fff}
@@ -64,7 +68,14 @@ footer div{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;gap:12px
 <script>
 (function(){
 var API='https://script.google.com/macros/s/AKfycbzIMlzQVSMn_USVm6ndg_LG-MsC_OsWmsmQ7D-CVfB8UjPFPtdN67LyHSLp0Yd_4tYz/exec';
-var KINDS=[['已完成','必填'],['進行中','沒有就留空'],['下週預計','必填']],KEY='weekly-report',D,S,CODE='';
+// [存進試算表的類別名稱, 必填與否, 畫面標題, 說明]
+var DOING='進行中',NEXT='下週預計';
+var KINDS=[
+  ['已完成','必填','本週已完成任務',['本週某專案已經完成的任務']],
+  [DOING,'沒有就留空','本週進行中任務',['本週某專案尚未完成、仍在執行或需持續執行的任務','（填完後會自動列入下週預計執行任務）']],
+  [NEXT,'必填','下週預計執行任務',['下一週預計執行的任務']]
+],LABEL={},KEY='weekly-report',D,S,CODE='';
+KINDS.forEach(function(k){LABEL[k[0]]=k[2]});
 function $(i){return document.getElementById(i)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 // 不帶任何 Google 登入資訊，所以登入幾個帳號都不影響
@@ -77,6 +88,28 @@ function api(action,body,ok,no){
     .then(ok,function(e){no(e instanceof TypeError?'連不上網路，請檢查網路後再試一次':String(e.message||e))});
 }
 function blank(p){return{project:p||'',other:false,text:'',who:[]}}
+function filled(it){return !!(it.text.trim()||it.project.trim())}
+// 讓「進行中」的任務自動出現在「下週預計」
+function sync(){
+  var a=S.items[DOING],b=S.items[NEXT],before=JSON.stringify(b);
+  a.forEach(function(it){
+    if(!it.id)it.id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    var n=b.filter(function(x){return x.from===it.id})[0];
+    if(!it.text.trim()){if(n&&!n.own)b.splice(b.indexOf(n),1);return}
+    if(n){if(!n.own){n.project=it.project;n.other=it.other;n.text=it.text;n.who=it.who.slice()}return}
+    if(it.skip)return;
+    if(b.some(function(x){return !x.from&&x.text.trim()===it.text.trim()&&x.project===it.project}))return;
+    var i=0;b.forEach(function(x,j){if(x.from)i=j+1});
+    b.splice(i,0,{project:it.project,other:it.other,text:it.text,who:it.who.slice(),from:it.id});
+  });
+  for(var i=b.length-1;i>=0;i--){
+    var x=b[i],src=x.from&&a.some(function(y){return y.id===x.from});
+    if(x.from&&!src){if(x.own)delete x.from;else b.splice(i,1)}
+  }
+  if(b.some(function(x){return x.from}))for(i=b.length-1;i>=0;i--)if(!b[i].from&&!filled(b[i])&&!b[i].keep)b.splice(i,1);
+  if(!b.length)b.push(blank());
+  return JSON.stringify(b)!==before;
+}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 function save(){$('msg').textContent='';try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function opened(d){
@@ -91,6 +124,8 @@ function start(d){
   S={week:d.week,name:'',items:{}};
   if(old&&d.names.indexOf(old.name)>=0)S.name=old.name;
   KINDS.forEach(function(k){var a=old&&old.week===d.week&&old.items&&old.items[k[0]];S.items[k[0]]=a&&a.length?a:[blank()]});
+  // 這個功能上線前就填好的草稿，不要自動多帶一份
+  S.items[DOING].forEach(function(it){if(!it.id&&it.text.trim())it.skip=true});
   $('period').textContent='週期：'+d.period;
   var n=$('name');n.appendChild(new Option('請選擇你的名字',''));
   d.names.forEach(function(x){n.appendChild(new Option(x,x))});
@@ -99,22 +134,35 @@ function start(d){
   $('form').hidden=$('bar').hidden=false;draw();
 }
 function draw(){
+  sync();save();
   var box=$('kinds');box.textContent='';
   KINDS.forEach(function(k){
-    var sec=el('section'),h=el('h2','',k[0]);h.appendChild(el('small','',k[1]));sec.appendChild(h);
-    var list=el('div');sec.appendChild(list);
-    S.items[k[0]].forEach(function(it,i){list.appendChild(row(k[0],it,i))});
+    var sec=el('section'),h=el('h2','',k[2]);h.appendChild(el('small','',k[1]));sec.appendChild(h);
+    k[3].forEach(function(t){sec.appendChild(el('p','desc',t))});
+    sec.appendChild(el('div','list'));
     var add=el('button','add','＋ 新增一項');add.type='button';add.onclick=function(){addRow(k[0])};
-    sec.appendChild(add);sec.dataset.kind=k[0];box.appendChild(sec);
+    sec.appendChild(add);sec.dataset.kind=k[0];box.appendChild(sec);drawList(k[0]);
   });
+}
+function drawList(kind){
+  var list=document.querySelector('[data-kind="'+kind+'"] .list');list.textContent='';
+  S.items[kind].forEach(function(it,i){list.appendChild(row(kind,it,i))});
 }
 function addRow(kind,after){
   var a=S.items[kind],i=after==null?a.length:after+1,prev=a[i-1],b=blank(prev&&prev.project);
   if(prev)b.other=prev.other;
+  b.keep=true;
   a.splice(i,0,b);save();draw();
   document.querySelector('[data-kind="'+kind+'"]').querySelectorAll('.text')[i].focus();
 }
 function row(kind,it,i){
+  // 每次修改後：進行中的內容同步到下週；自己改過的下週任務就不再跟著變
+  function changed(){
+    if(kind===NEXT&&it.from&&!it.own){it.own=true;if(tag.parentNode)tag.parentNode.removeChild(tag)}
+    if(kind===DOING&&sync())drawList(NEXT);
+    save();
+  }
+  var tag=el('span','tag','自動帶入');
   var r=el('div','item'),l=el('div','line'),p=el('select','proj'),t=el('input','text'),x=el('button','del','×');
   p.setAttribute('aria-label','專案');p.appendChild(new Option('選擇專案',''));
   D.projects.forEach(function(n){p.appendChild(new Option(n,n))});
@@ -122,15 +170,15 @@ function row(kind,it,i){
   if(it.project&&D.projects.indexOf(it.project)<0)it.other=true;
   p.value=it.other?'*other':it.project;
   t.type='text';t.maxLength=500;t.value=it.text;t.placeholder='一項寫一件事';t.setAttribute('aria-label','項目');
-  t.oninput=function(){it.text=t.value;t.classList.remove('bad');save()};
+  t.oninput=function(){it.text=t.value;t.classList.remove('bad');changed()};
   t.onkeydown=function(e){if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&t.value.trim()){e.preventDefault();addRow(kind,i)}};
   x.type='button';x.title='刪除這一項';x.setAttribute('aria-label','刪除這一項');
-  x.onclick=function(){S.items[kind].splice(i,1);if(!S.items[kind].length)S.items[kind].push(blank());save();draw()};
+  x.onclick=function(){if(it.from)S.items[DOING].forEach(function(y){if(y.id===it.from)y.skip=true});S.items[kind].splice(i,1);if(!S.items[kind].length)S.items[kind].push(blank());save();draw()};
   l.appendChild(p);l.appendChild(t);l.appendChild(x);r.appendChild(l);
   var o=el('input','other');o.type='text';o.maxLength=60;o.placeholder='輸入專案或工作類別';o.setAttribute('aria-label','其他專案名稱');
   o.value=it.other?it.project:'';o.hidden=!it.other;
-  o.oninput=function(){it.project=o.value;o.classList.remove('bad');save()};
-  p.onchange=function(){it.other=p.value==='*other';it.project=it.other?'':p.value;o.value='';o.hidden=!it.other;p.classList.remove('bad');save();if(it.other)o.focus()};
+  o.oninput=function(){it.project=o.value;o.classList.remove('bad');changed()};
+  p.onchange=function(){it.other=p.value==='*other';it.project=it.other?'':p.value;o.value='';o.hidden=!it.other;p.classList.remove('bad');changed();if(it.other)o.focus()};
   r.appendChild(o);
   var w=el('div','who'),open=false;r.appendChild(w);
   function people(){
@@ -140,8 +188,9 @@ function row(kind,it,i){
     if(open)D.names.forEach(function(n){
       if(n===S.name)return;
       var on=it.who.indexOf(n)>=0,b=el('button',on?'on':'',n);b.type='button';b.setAttribute('aria-pressed',on);
-      b.onclick=function(){if(on)it.who.splice(it.who.indexOf(n),1);else it.who.push(n);save();people()};w.appendChild(b)});
+      b.onclick=function(){if(on)it.who.splice(it.who.indexOf(n),1);else it.who.push(n);changed();people()};w.appendChild(b)});
     w.appendChild(g);
+    if(it.from&&!it.own)w.appendChild(tag);
   }
   people();return r;
 }
@@ -154,10 +203,10 @@ function check(){
     S.items[k[0]].forEach(function(it,i){
       var P=it.project.trim(),T=it.text.trim();
       if(T&&P){n++;return}
-      if(T)bad(rows[i].querySelector(it.other?'.other':'.proj'),'「'+k[0]+'」有一項還沒選專案');
-      else if(it.other&&P)bad(rows[i].querySelector('.text'),'「'+k[0]+'」有一項還沒寫內容');
+      if(T)bad(rows[i].querySelector(it.other?'.other':'.proj'),'「'+k[2]+'」有一項還沒選專案');
+      else if(it.other&&P)bad(rows[i].querySelector('.text'),'「'+k[2]+'」有一項還沒寫內容');
     });
-    if(!n&&k[1]==='必填')bad(rows[0].querySelector('.text'),'「'+k[0]+'」至少要填一項');
+    if(!n&&k[1]==='必填')bad(rows[0].querySelector('.text'),'「'+k[2]+'」至少要填一項');
   });
   if(first)first.focus();
   return msg;
