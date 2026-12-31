@@ -69,7 +69,7 @@ h2+.desc{margin-top:-6px}
     <div id="kinds"></div>
   </div>
   <div id="done" hidden><h2>✅ 已送出，謝謝！</h2><p>想補充或修改，可以回去改完再送一次，系統以最後一次為準。</p><button id="back">回去修改</button></div>
-  <p id="ver">v10・2027/01/01</p>
+  <p id="ver">v10.1・2027/01/01</p>
 </main>
 <div id="ask" hidden><div role="alertdialog" aria-labelledby="askt"><h2 id="askt"></h2><p id="askp"></p><p id="askl"></p><div class="btns"><button id="no">先不要送出</button><button id="yes">取代舊的</button></div></div></div>
 <footer id="bar" hidden><div><span id="msg" role="alert"></span><button id="send">送出</button></div></footer>
@@ -243,7 +243,7 @@ function row(kind,it,i){
     var b=busy.get(it)||0;
     if(b)box.appendChild(el('span','tag','上傳中…（'+b+'）'));
     if((it.shots||[]).length+b<MAX){
-      var a=el('button','toggle','＋ 截圖');a.type='button';a.title='選檔案，或在這一項按 Ctrl+V 貼上';a.onclick=function(){pick.click()};box.appendChild(a);
+      var a=el('button','toggle','＋ 上傳進度截圖');a.type='button';a.title='選檔案，或在這一項按 Ctrl+V 貼上';a.onclick=function(){pick.click()};box.appendChild(a);
     }
   }
   view.set(it,shots);shots();r.appendChild(box);r.appendChild(pick);
