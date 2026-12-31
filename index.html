@@ -16,6 +16,8 @@ h2{font-size:18px;margin:0 0 10px}
 h2 small{font-weight:400;font-size:14px;color:#5b6472;margin-left:6px}
 select,input[type=text]{width:100%;height:42px;padding:0 10px;font:inherit;color:inherit;background:#fff;border:1px solid #aeb6c1;border-radius:7px}
 select:focus,input:focus,button:focus-visible{outline:3px solid #a9c7f7;border-color:#2563c9}
+.item{display:flex;flex-wrap:wrap;column-gap:8px}
+.line{flex:0 0 100%}
 .item{padding:10px 0;border-top:1px solid #edf0f3}
 .item:first-child{border-top:0;padding-top:0}
 .line{display:grid;grid-template-columns:170px 1fr 42px;gap:8px}
@@ -24,9 +26,13 @@ button{font:inherit;cursor:pointer;border-radius:7px}
 .del{height:42px;border:1px solid transparent;background:none;color:#5b6472;font-size:20px}
 .del:hover{background:#fdecec;color:#b42318}
 .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
-.who button{min-height:34px;padding:2px 12px;border:1px solid #c5ccd5;background:#fff;color:#374151;font-size:15px}
+.shots{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.shot{position:relative;display:inline-flex}
+.shot img{width:64px;height:48px;object-fit:cover;border:1px solid #c5ccd5;border-radius:6px}
+.shot button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;padding:0;border:1px solid #c5ccd5;border-radius:50%;background:#fff;color:#374151;line-height:1}
+.who button,.shots .toggle{min-height:34px;padding:2px 12px;border:1px solid #c5ccd5;background:#fff;color:#374151;font-size:15px}
 .who button.on{background:#2563c9;border-color:#2563c9;color:#fff}
-.who .toggle{border-style:dashed;color:#2457a6}
+.who .toggle,.shots .toggle{border-style:dashed;color:#2457a6}
 .add{width:100%;height:42px;margin-top:6px;border:1px dashed #9db4d6;background:#f6f9fe;color:#2457a6}
 .bad{border-color:#c62828!important;background:#fff6f6!important}
 footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #dfe3e8}
@@ -38,6 +44,7 @@ h2+.desc{margin-top:-6px}
 .desc{color:#c62828;font-size:14px;margin:0}
 .list{margin-top:12px}
 .tag{font-size:13px;color:#4b5563;background:#edf0f3;border-radius:5px;padding:2px 8px}
+#ver{text-align:center;color:#6b7280;font-size:14px;margin:12px 0 0}
 #gate{max-width:420px}#gate .sub{margin:12px 0 0;font-size:15px}
 #gmsg{color:#b42318;margin:8px 0}
 #enter{height:42px;padding:0 24px;border:0;background:#2563c9;color:#fff}
@@ -62,6 +69,7 @@ h2+.desc{margin-top:-6px}
     <div id="kinds"></div>
   </div>
   <div id="done" hidden><h2>✅ 已送出，謝謝！</h2><p>想補充或修改，可以回去改完再送一次，系統以最後一次為準。</p><button id="back">回去修改</button></div>
+  <p id="ver">v10・2027/01/01</p>
 </main>
 <div id="ask" hidden><div role="alertdialog" aria-labelledby="askt"><h2 id="askt"></h2><p id="askp"></p><p id="askl"></p><div class="btns"><button id="no">先不要送出</button><button id="yes">取代舊的</button></div></div></div>
 <footer id="bar" hidden><div><span id="msg" role="alert"></span><button id="send">送出</button></div></footer>
@@ -87,8 +95,38 @@ function api(action,body,ok,no){
       if(!j.ok)throw new Error(j.error);return j.data})
     .then(ok,function(e){no(e instanceof TypeError?'連不上網路，請檢查網路後再試一次':String(e.message||e))});
 }
-function blank(p){return{project:p||'',other:false,text:'',who:[]}}
-function filled(it){return !!(it.text.trim()||it.project.trim())}
+function blank(p){return{project:p||'',other:false,text:'',who:[],shots:[]}}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var MAX=3,busy=new Map(),view=new WeakMap();
+function uploading(){var n=0;busy.forEach(function(v){n+=v});return n}
+function pics(list){return [].filter.call(list||[],function(f){return /^image\//.test(f.type)})}
+// 縮到最長邊 1600px 的 JPEG，另外做一張小縮圖給畫面預覽
+function shrink(file,done,fail){
+  var u=URL.createObjectURL(file),im=new Image();
+  function make(max,q){
+    var k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+    var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',q);
+  }
+  im.onload=function(){try{done(make(1600,.85).split(',')[1],make(96,.7))}catch(e){fail()}URL.revokeObjectURL(u)};
+  im.onerror=function(){URL.revokeObjectURL(u);fail()};im.src=u;
+}
+function attach(it,files){
+  if(!S.name){$('msg').textContent='請先選你的名字，再加截圖';$('name').classList.add('bad');$('name').focus();return}
+  it.shots=it.shots||[];
+  var room=MAX-it.shots.length-(busy.get(it)||0),list=files.slice(0,Math.max(0,room));
+  $('msg').textContent=files.length>list.length?'每一項最多 '+MAX+' 張截圖':'';
+  list.forEach(function(f){
+    busy.set(it,(busy.get(it)||0)+1);paint();
+    function end(m){var n=busy.get(it)-1;if(n>0)busy.set(it,n);else busy.delete(it);paint();if(m)$('msg').textContent='截圖沒有加上：'+m}
+    shrink(f,function(data,thumb){
+      api('upload',{code:CODE,name:S.name,data:data},function(r){it.shots.push({id:r.id,thumb:thumb});store();end()},end);
+    },function(){end('這個圖檔讀不了，請改用 PNG 或 JPG')});
+  });
+  function paint(){var v=view.get(it);if(v)v()}
+}
+function filled(it){return !!(it.text.trim()||it.project.trim()||(it.shots||[]).length||busy.get(it))}
 // 讓「進行中」的任務自動出現在「下週預計」
 function sync(){
   var a=S.items[DOING],b=S.items[NEXT],before=JSON.stringify(b);
@@ -100,7 +138,7 @@ function sync(){
     if(it.skip)return;
     if(b.some(function(x){return !x.from&&x.text.trim()===it.text.trim()&&x.project===it.project}))return;
     var i=0;b.forEach(function(x,j){if(x.from)i=j+1});
-    b.splice(i,0,{project:it.project,other:it.other,text:it.text,who:it.who.slice(),from:it.id});
+    b.splice(i,0,{project:it.project,other:it.other,text:it.text,who:it.who.slice(),shots:[],from:it.id});
   });
   for(var i=b.length-1;i>=0;i--){
     var x=b[i],src=x.from&&a.some(function(y){return y.id===x.from});
@@ -169,7 +207,7 @@ function row(kind,it,i){
   p.appendChild(new Option('其他（自己輸入）','*other'));
   if(it.project&&D.projects.indexOf(it.project)<0)it.other=true;
   p.value=it.other?'*other':it.project;
-  t.type='text';t.maxLength=500;t.value=it.text;t.placeholder='一項寫一件事';t.setAttribute('aria-label','項目');
+  t.type='text';t.maxLength=500;t.value=it.text;t.placeholder='一項寫一件事，可以 Ctrl+V 貼截圖';t.setAttribute('aria-label','項目');
   t.oninput=function(){it.text=t.value;t.classList.remove('bad');changed()};
   t.onkeydown=function(e){if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&t.value.trim()){e.preventDefault();addRow(kind,i)}};
   x.type='button';x.title='刪除這一項';x.setAttribute('aria-label','刪除這一項');
@@ -192,9 +230,28 @@ function row(kind,it,i){
     w.appendChild(g);
     if(it.from&&!it.own)w.appendChild(tag);
   }
-  people();return r;
+  people();
+  var pick=el('input');pick.type='file';pick.accept='image/*';pick.multiple=true;pick.hidden=true;pick.setAttribute('aria-label','選擇截圖');
+  pick.onchange=function(){attach(it,pics(pick.files));pick.value=''};
+  var box=el('div','shots');
+  function shots(){
+    box.textContent='';
+    (it.shots||[]).forEach(function(s,n){
+      var c=el('span','shot'),im=el('img');im.src=s.thumb;im.alt='截圖 '+(n+1);c.appendChild(im);
+      var d=el('button','','×');d.type='button';d.setAttribute('aria-label','移除截圖 '+(n+1));
+      d.onclick=function(){it.shots.splice(n,1);save();shots()};c.appendChild(d);box.appendChild(c)});
+    var b=busy.get(it)||0;
+    if(b)box.appendChild(el('span','tag','上傳中…（'+b+'）'));
+    if((it.shots||[]).length+b<MAX){
+      var a=el('button','toggle','＋ 截圖');a.type='button';a.title='選檔案，或在這一項按 Ctrl+V 貼上';a.onclick=function(){pick.click()};box.appendChild(a);
+    }
+  }
+  view.set(it,shots);shots();r.appendChild(box);r.appendChild(pick);
+  r.addEventListener('paste',function(e){var f=pics(e.clipboardData&&e.clipboardData.files);if(f.length){e.preventDefault();attach(it,f)}});
+  return r;
 }
 function check(){
+  if(uploading())return'截圖還在上傳，請等幾秒再送出';
   var msg='',first;
   function bad(e,m){e.classList.add('bad');if(!first){first=e;msg=m}}
   if(!S.name)bad($('name'),'請先選你的名字');
@@ -204,6 +261,7 @@ function check(){
       var P=it.project.trim(),T=it.text.trim();
       if(T&&P){n++;return}
       if(T)bad(rows[i].querySelector(it.other?'.other':'.proj'),'「'+k[2]+'」有一項還沒選專案');
+      else if((it.shots||[]).length)bad(rows[i].querySelector('.text'),'「'+k[2]+'」有一項附了截圖，但還沒寫內容');
       else if(it.other&&P)bad(rows[i].querySelector('.text'),'「'+k[2]+'」有一項還沒寫內容');
     });
     if(!n&&k[1]==='必填')bad(rows[0].querySelector('.text'),'「'+k[2]+'」至少要填一項');
@@ -215,7 +273,7 @@ $('send').onclick=function(){post(false)};
 function post(replace){
   var m=check();$('msg').textContent=m;if(m)return;
   var out={code:CODE,replace:replace,name:S.name,items:{}};
-  KINDS.forEach(function(k){out.items[k[0]]=S.items[k[0]].filter(function(it){return it.text.trim()}).map(function(it){return{project:it.project,text:it.text,with:it.who}})});
+  KINDS.forEach(function(k){out.items[k[0]]=S.items[k[0]].filter(function(it){return it.text.trim()}).map(function(it){return{project:it.project,text:it.text,with:it.who,shots:(it.shots||[]).map(function(s){return s.id})}})});
   var b=$('send');b.disabled=true;b.textContent='送出中…';
   function reset(){b.disabled=false;b.textContent='送出'}
   api('submit',out,function(r){reset();if(r&&r.exists){askReplace(r);return}$('form').hidden=$('bar').hidden=true;$('done').hidden=false;scrollTo(0,0)},function(m){reset();$('msg').textContent='沒有送出：'+m});
