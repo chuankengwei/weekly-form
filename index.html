@@ -29,6 +29,7 @@ button{font:inherit;cursor:pointer;border-radius:7px}
 .shots{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .shot{position:relative;display:inline-flex}
 .shot img{width:64px;height:48px;object-fit:cover;border:1px solid #c5ccd5;border-radius:6px}
+.pic{width:64px;height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #c5ccd5;border-radius:6px;background:#edf0f3;font-size:15px}
 .shot button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;padding:0;border:1px solid #c5ccd5;border-radius:50%;background:#fff;color:#374151;line-height:1}
 .who button,.shots .toggle{min-height:34px;padding:2px 12px;border:1px solid #c5ccd5;background:#fff;color:#374151;font-size:15px}
 .who button.on{background:#2563c9;border-color:#2563c9;color:#fff}
@@ -45,6 +46,9 @@ h2+.desc{margin-top:-6px}
 .list{margin-top:12px}
 .tag{font-size:13px;color:#4b5563;background:#edf0f3;border-radius:5px;padding:2px 8px}
 #ver{text-align:center;color:#6b7280;font-size:14px;margin:12px 0 0}
+#last{background:#eef4fd;border:1px solid #b9cff0;border-radius:10px;padding:14px 16px;margin-bottom:16px}
+#last p{margin:0 0 10px}
+#last button{min-height:40px;padding:0 18px;border:0;background:#2563c9;color:#fff}
 #gate{max-width:420px}#gate .sub{margin:12px 0 0;font-size:15px}
 #gmsg{color:#b42318;margin:8px 0}
 #enter{height:42px;padding:0 24px;border:0;background:#2563c9;color:#fff}
@@ -66,10 +70,11 @@ h2+.desc{margin-top:-6px}
   <form id="gate" hidden><section><h2><label for="code">通關密碼</label></h2><input type="text" id="code" autocomplete="off"><p id="gmsg" role="alert"></p><button id="enter">進入</button><p class="sub">密碼請問主管，這台裝置只要輸入一次。</p></section></form>
   <div id="form" hidden>
     <section><h2><label for="name">姓名</label></h2><select id="name"></select></section>
+    <div id="last" hidden><p id="lastt"></p><button id="lastb" type="button">載入上次的內容</button></div>
     <div id="kinds"></div>
   </div>
   <div id="done" hidden><h2>✅ 已送出，謝謝！</h2><p>想補充或修改，可以回去改完再送一次，系統以最後一次為準。</p><button id="back">回去修改</button></div>
-  <p id="ver">v1.1・2027/01/01</p>
+  <p id="ver">v1.2・2027/01/01</p>
 </main>
 <div id="ask" hidden><div role="alertdialog" aria-labelledby="askt"><h2 id="askt"></h2><p id="askp"></p><p id="askl"></p><div class="btns"><button id="no">先不要送出</button><button id="yes">取代舊的</button></div></div></div>
 <footer id="bar" hidden><div><span id="msg" role="alert"></span><button id="send">送出</button></div></footer>
@@ -168,8 +173,29 @@ function start(d){
   var n=$('name');n.appendChild(new Option('請選擇你的名字',''));
   d.names.forEach(function(x){n.appendChild(new Option(x,x))});
   n.value=S.name;
-  n.onchange=function(){S.name=n.value;n.classList.remove('bad');save();draw()};
-  $('form').hidden=$('bar').hidden=false;draw();
+  n.onchange=function(){S.name=n.value;n.classList.remove('bad');save();draw();lookup()};
+  $('form').hidden=$('bar').hidden=false;draw();lookup();
+}
+// 只比對內容，用來判斷畫面上的是不是已經跟交過的一樣
+function plain(items){
+  return JSON.stringify(KINDS.map(function(k){return (items[k[0]]||[]).filter(function(it){return it.text.trim()}).map(function(it){
+    return [it.project.trim(),it.text.trim(),(it.who||it.with||[]).slice().sort(),(it.shots||[]).map(function(s){return s.id||s})]})}));
+}
+function count(items){return KINDS.reduce(function(n,k){return n+(items[k[0]]||[]).filter(function(it){return it.text.trim()}).length},0)}
+function lookup(){
+  var who=S.name;$('last').hidden=true;if(!who)return;
+  api('last',{code:CODE,name:who},function(r){
+    if(S.name!==who||!r||plain(r.items)===plain(S.items))return;
+    $('lastt').textContent='你已經交過 '+r.period+' 的回報（'+r.time+' 送出，共 '+count(r.items)+' 項）。要補充或修改，可以先載入再改。'+(count(S.items)?'載入後，會換掉目前畫面上的內容。':'');
+    $('last').hidden=false;
+    $('lastb').onclick=function(){
+      KINDS.forEach(function(k){
+        var a=(r.items[k[0]]||[]).map(function(it){
+          return{project:it.project,other:false,text:it.text,who:it.with.slice(),shots:it.shots.map(function(id){return{id:id}}),skip:k[0]===DOING}});
+        S.items[k[0]]=a.length?a:[blank()]});
+      $('last').hidden=true;draw();
+    };
+  },function(){});
 }
 function draw(){
   sync();save();
@@ -237,7 +263,7 @@ function row(kind,it,i){
   function shots(){
     box.textContent='';
     (it.shots||[]).forEach(function(s,n){
-      var c=el('span','shot'),im=el('img');im.src=s.thumb;im.alt='截圖 '+(n+1);c.appendChild(im);
+      var c=el('span','shot'),im;if(s.thumb){im=el('img');im.src=s.thumb;im.alt='截圖 '+(n+1)}else im=el('span','pic','圖'+(n+1));c.appendChild(im);
       var d=el('button','','×');d.type='button';d.setAttribute('aria-label','移除截圖 '+(n+1));
       d.onclick=function(){it.shots.splice(n,1);save();shots()};c.appendChild(d);box.appendChild(c)});
     var b=busy.get(it)||0;
@@ -287,7 +313,7 @@ function askReplace(r){
 }
 $('no').onclick=function(){$('ask').hidden=true;$('msg').textContent='還沒送出，舊的回報沒有變動。'};
 $('yes').onclick=function(){$('ask').hidden=true;post(true)};
-$('back').onclick=function(){$('done').hidden=true;$('form').hidden=$('bar').hidden=false};
+$('back').onclick=function(){$('last').hidden=true;$('done').hidden=true;$('form').hidden=$('bar').hidden=false};
 try{CODE=localStorage.getItem(KEY+'-code')||''}catch(e){}
 ask();
 })();
